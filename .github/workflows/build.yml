@@ -17,7 +17,7 @@ jobs:
 
     - name: Compile
       run: |
-        cl.exe /utf-8 /EHsc /MT /O2 main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib /OUT:locker.exe
+        cl.exe /utf-8 /EHsc /MT /O2 main.cpp /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib gdiplus.lib shlwapi.lib /OUT:locker.exe
 
     - name: Upload Artifact
       uses: actions/upload-artifact@v4

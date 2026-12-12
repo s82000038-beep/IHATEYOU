@@ -1,5 +1,5 @@
 #include <windows.h>
-#include <string>
+#include <cwchar>
 
 HWND hMainWnd, hEdit, hLabel, hTimerLabel, hBtn;
 int secondsLeft = 7200;
@@ -9,10 +9,17 @@ HBRUSH hBgBrush;
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE: {
-        hLabel = CreateWindowW(L"STATIC", L"Виндовс заблокирован by sharkproject !", WS_CHILD | WS_VISIBLE | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
-        hTimerLabel = CreateWindowW(L"STATIC", L"Осталось: 02:00:00", WS_CHILD | WS_VISIBLE | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
-        hEdit = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_BORDER | ES_PASSWORD | ES_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
-        hBtn = CreateWindowW(L"BUTTON", L"Разблокировать", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 0, 0, 0, hwnd, (HMENU)1, NULL, NULL);
+        hLabel = CreateWindowW(L"STATIC", L"Виндовс заблокирован by sharkproject !", 
+            WS_CHILD | WS_VISIBLE | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+        
+        hTimerLabel = CreateWindowW(L"STATIC", L"Осталось: 02:00:00", 
+            WS_CHILD | WS_VISIBLE | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+
+        hEdit = CreateWindowW(L"EDIT", L"", 
+            WS_CHILD | WS_VISIBLE | WS_BORDER | ES_PASSWORD | ES_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+
+        hBtn = CreateWindowW(L"BUTTON", L"Разблокировать", 
+            WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON, 0, 0, 0, 0, hwnd, (HMENU)1, NULL, NULL);
 
         HFONT hFontBig = CreateFontW(40, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
         HFONT hFontMid = CreateFontW(30, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
@@ -38,7 +45,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             secondsLeft--;
             int h = secondsLeft / 3600, m = (secondsLeft % 3600) / 60, s = secondsLeft % 60;
             wchar_t buf[64];
-            swprintf_s(buf, L"Осталось: %02d:%02d:%02d", h, m, s);
+            swprintf_s(buf, 64, L"Осталось: %02d:%02d:%02d", h, m, s);
             SetWindowTextW(hTimerLabel, buf);
         }
         if (wParam == 2) {

